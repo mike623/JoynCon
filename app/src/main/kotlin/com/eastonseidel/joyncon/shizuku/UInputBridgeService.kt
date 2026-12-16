@@ -1,5 +1,6 @@
 package com.eastonseidel.joyncon.shizuku
 
+import com.eastonseidel.joyncon.BuildConfig
 import android.os.Process
 import android.util.Log
 import java.io.File
@@ -128,7 +129,7 @@ class UInputBridgeService : IUInputBridge.Stub() {
             val cmdline = runCatching {
                 File(dir, "cmdline").readBytes().toString(Charsets.UTF_8).trim('\u0000')
             }.getOrNull() ?: continue
-            if (cmdline == "com.eastonseidel.joyncon:bridge") {
+            if (cmdline == "${BuildConfig.APPLICATION_ID}:bridge") {
                 Log.w(TAG, "Killing stale bridge sibling process $pid")
                 if (runCatching { Process.killProcess(pid) }.isSuccess) killed++
             }

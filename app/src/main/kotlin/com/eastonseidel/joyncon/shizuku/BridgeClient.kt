@@ -1,5 +1,6 @@
 package com.eastonseidel.joyncon.shizuku
 
+import com.eastonseidel.joyncon.BuildConfig
 import android.content.ComponentName
 import android.content.Context
 import android.content.ServiceConnection
@@ -36,7 +37,7 @@ object BridgeClient {
     private var bindRequested = false
 
     private val userServiceArgs = Shizuku.UserServiceArgs(
-        ComponentName("com.eastonseidel.joyncon", UInputBridgeService::class.java.name)
+        ComponentName(BuildConfig.APPLICATION_ID, UInputBridgeService::class.java.name)
     )
         .daemon(false)
         .processNameSuffix("bridge")
