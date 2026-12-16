@@ -42,7 +42,7 @@ object BridgeClient {
         .daemon(false)
         .processNameSuffix("bridge")
         .debuggable(false)
-        .version(1)
+        .version(2)
 
     private val callback = object : IBridgeCallback.Stub() {
         override fun onDeviceGrabbed(role: String, deviceName: String, rawCodesJson: String) {
