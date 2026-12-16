@@ -16,23 +16,20 @@ private val json = Json { ignoreUnknownKeys = true }
 
 class RemapRepository(private val context: Context) {
 
-    val configFlow = context.dataStore.data.map { prefs ->
-        val raw = prefs[KEY_REMAP_JSON]
-        if (raw == null) {
-            RemapConfig(entries = DefaultMapping.entries)
-        } else {
-            runCatching { json.decodeFromString(RemapConfig.serializer(), raw) }
-                .getOrDefault(RemapConfig(entries = DefaultMapping.entries))
-        }
-    }
+    val configFlow = context.dataStore.data.map { prefs -> decode(prefs[KEY_REMAP_JSON]) }
 
-    suspend fun save(config: RemapConfig) {
+    suspend fun update(transform: (RemapConfig) -> RemapConfig) {
         context.dataStore.edit { prefs ->
-            prefs[KEY_REMAP_JSON] = json.encodeToString(RemapConfig.serializer(), config)
+            val updated = transform(decode(prefs[KEY_REMAP_JSON]))
+            prefs[KEY_REMAP_JSON] = json.encodeToString(RemapConfig.serializer(), updated)
         }
     }
 
     suspend fun resetToDefault() {
-        save(RemapConfig(entries = DefaultMapping.entries))
+        update { RemapConfig(entries = DefaultMapping.entries) }
     }
+
+    private fun decode(raw: String?): RemapConfig =
+        raw?.let { runCatching { json.decodeFromString(RemapConfig.serializer(), it) }.getOrNull() }
+            ?: RemapConfig(entries = DefaultMapping.entries)
 }

@@ -379,13 +379,7 @@ std::string find_output_for(int role, int rawType, int code) {
     return "";
 }
 
-void handle_key(int role, int code, int value) {
-    if (value == 2) return; // ignore autorepeat
-    std::string outName = find_output_for(role, 0, code);
-    if (outName.empty() || outName == "UNMAPPED") return;
-    OutputSpec spec;
-    if (!output_spec_for(outName, spec)) return;
-    bool pressed = value != 0;
+void emit_key_output(const OutputSpec &spec, bool pressed) {
     switch (spec.kind) {
         case OutKind::KEY:
             emit(EV_KEY, spec.keyCode, pressed ? 1 : 0);
@@ -404,6 +398,23 @@ void handle_key(int role, int code, int value) {
             emit(EV_SYN, SYN_REPORT, 0);
             break;
         default: break;
+    }
+}
+
+void handle_key(int role, int code, int value, std::map<int, OutputSpec> &pressedKeys) {
+    if (value == 1) {
+        OutputSpec spec;
+        if (output_spec_for(find_output_for(role, 0, code), spec) &&
+                pressedKeys.try_emplace(code, spec).second) {
+            emit_key_output(spec, true);
+        }
+    } else if (value == 0) {
+        auto it = pressedKeys.find(code);
+        if (it != pressedKeys.end()) {
+            // Release the output used for the press, even if the layout changed while it was held.
+            emit_key_output(it->second, false);
+            pressedKeys.erase(it);
+        }
     }
 }
 
@@ -456,6 +467,7 @@ void handle_abs(int role, int code, int value, DeviceCtx &ctx) {
 }
 
 void reader_loop(DeviceCtx *ctx, int role) {
+    std::map<int, OutputSpec> pressedKeys;
     while (ctx->running.load()) {
         int fd = ctx->fd.load();
         if (fd < 0) break;
@@ -474,11 +486,12 @@ void reader_loop(DeviceCtx *ctx, int role) {
             while (true) {
                 ssize_t n = read(fd, &ev, sizeof(ev));
                 if (n != (ssize_t) sizeof(ev)) break;
-                if (ev.type == EV_KEY) handle_key(role, ev.code, ev.value);
+                if (ev.type == EV_KEY) handle_key(role, ev.code, ev.value, pressedKeys);
                 else if (ev.type == EV_ABS) handle_abs(role, ev.code, ev.value, *ctx);
             }
         }
     }
+    for (const auto &pressed : pressedKeys) emit_key_output(pressed.second, false);
     {
         std::lock_guard<std::mutex> lock(g_state_mutex);
         int fd = ctx->fd.load();

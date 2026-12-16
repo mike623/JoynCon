@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -24,8 +25,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.eastonseidel.joyncon.data.MappingJson
 import com.eastonseidel.joyncon.data.RemapRepository
+import com.eastonseidel.joyncon.joycon.DefaultMapping
 import com.eastonseidel.joyncon.model.JoyConRole
 import com.eastonseidel.joyncon.model.KernelCodeNames
 import com.eastonseidel.joyncon.model.LogicalOutput
@@ -33,7 +34,6 @@ import com.eastonseidel.joyncon.model.MappingEntry
 import com.eastonseidel.joyncon.model.RawCodeType
 import com.eastonseidel.joyncon.model.RemapConfig
 import com.eastonseidel.joyncon.shizuku.BridgeClient
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -50,6 +50,18 @@ fun RemapScreen() {
 
     Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Remap", style = MaterialTheme.typography.headlineMedium)
+        Text("Face button layout", style = MaterialTheme.typography.titleSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DefaultMapping.FaceButtonLayout.entries.forEach { layout ->
+                FilterChip(
+                    selected = DefaultMapping.matchesFaceButtonLayout(config, layout),
+                    onClick = {
+                        scope.launch { repo.update { DefaultMapping.withFaceButtonLayout(it, layout) } }
+                    },
+                    label = { Text(layout.label) },
+                )
+            }
+        }
         Text(
             "Tap an entry to change what it does on the merged controller. \"Detect raw codes\" " +
                 "reads what the connected Joy-Cons actually report on this phone — the default " +
@@ -64,10 +76,7 @@ fun RemapScreen() {
             }) { Text("Detect raw codes") }
 
             OutlinedButton(onClick = {
-                scope.launch {
-                    repo.resetToDefault()
-                    BridgeClient.updateMapping(MappingJson.encode(repo.configFlow.first()))
-                }
+                scope.launch { repo.resetToDefault() }
             }) { Text("Reset to default") }
         }
 
@@ -76,11 +85,7 @@ fun RemapScreen() {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             items(config.entries) { entry ->
                 MappingRow(entry) { newOutput ->
-                    val updated = config.with(entry.copy(output = newOutput))
-                    scope.launch {
-                        repo.save(updated)
-                        BridgeClient.updateMapping(MappingJson.encode(updated))
-                    }
+                    scope.launch { repo.update { it.with(entry.copy(output = newOutput)) } }
                 }
             }
 
@@ -89,10 +94,8 @@ fun RemapScreen() {
                 item { Text("Detected but not yet mapped", style = MaterialTheme.typography.titleSmall) }
                 items(detected.filter { d -> config.entries.none { it.role == d.role && it.rawType == d.type && it.rawCode == d.code } }) { d ->
                     DetectedRow(d) { output ->
-                        val updated = config.with(MappingEntry(d.role, d.type, d.code, output))
                         scope.launch {
-                            repo.save(updated)
-                            BridgeClient.updateMapping(MappingJson.encode(updated))
+                            repo.update { it.with(MappingEntry(d.role, d.type, d.code, output)) }
                         }
                     }
                 }

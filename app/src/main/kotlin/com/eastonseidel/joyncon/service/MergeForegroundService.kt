@@ -13,6 +13,7 @@ import com.eastonseidel.joyncon.MainActivity
 import com.eastonseidel.joyncon.R
 import com.eastonseidel.joyncon.data.MappingJson
 import com.eastonseidel.joyncon.data.RemapRepository
+import com.eastonseidel.joyncon.model.RemapConfig
 import com.eastonseidel.joyncon.shizuku.BridgeClient
 import com.eastonseidel.joyncon.shizuku.ShizukuHelper
 import com.eastonseidel.joyncon.shizuku.ShizukuState
@@ -21,7 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -33,7 +34,7 @@ import kotlinx.coroutines.launch
  */
 class MergeForegroundService : Service() {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var remapRepository: RemapRepository
 
     override fun onCreate() {
@@ -49,12 +50,14 @@ class MergeForegroundService : Service() {
             }
         }
         scope.launch {
-            BridgeClient.status.map { it.bound }.distinctUntilChanged().collect { bound ->
-                if (bound) applyConnection(ConnectionState.state.value)
+            combine(
+                ConnectionState.state,
+                BridgeClient.status.map { it.bound }.distinctUntilChanged(),
+                remapRepository.configFlow,
+                ::Triple,
+            ).collect { (connection, bound, config) ->
+                applyConnection(connection, bound, config)
             }
-        }
-        scope.launch {
-            ConnectionState.state.collect { applyConnection(it) }
         }
     }
 
@@ -63,30 +66,26 @@ class MergeForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        scope.cancel()
         BridgeClient.stopMerge()
         BridgeClient.unbind()
-        scope.cancel()
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun applyConnection(connection: NativeConnectionState) {
+    private fun applyConnection(connection: NativeConnectionState, bound: Boolean, config: RemapConfig) {
         val left = connection.leftSeen
         val right = connection.rightSeen
         updateNotification(left, right)
 
+        if (!bound) return
         if (left && right) {
-            scope.launch { startMergeIfNeeded() }
+            BridgeClient.startMerge(MappingJson.encode(config))
         } else {
             // Only one (or none) present: don't grab anything, let it pass through natively (req #6).
             BridgeClient.stopMerge()
         }
-    }
-
-    private suspend fun startMergeIfNeeded() {
-        val config = remapRepository.configFlow.first()
-        BridgeClient.startMerge(MappingJson.encode(config))
     }
 
     private fun buildNotification(text: String): Notification {

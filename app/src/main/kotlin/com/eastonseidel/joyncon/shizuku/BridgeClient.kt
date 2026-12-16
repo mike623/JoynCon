@@ -103,10 +103,6 @@ object BridgeClient {
     fun startMerge(mappingJson: String): Boolean =
         runCatching { bridge?.startMerge(mappingJson) }.getOrNull() ?: false
 
-    fun updateMapping(mappingJson: String) {
-        runCatching { bridge?.updateMapping(mappingJson) }
-    }
-
     fun stopMerge() {
         runCatching { bridge?.stopMerge() }
         // stopMerge() always releases everything; don't wait on (or depend on) the bridge's callback.

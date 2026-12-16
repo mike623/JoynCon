@@ -4,6 +4,7 @@ import com.eastonseidel.joyncon.model.JoyConRole
 import com.eastonseidel.joyncon.model.LogicalOutput
 import com.eastonseidel.joyncon.model.MappingEntry
 import com.eastonseidel.joyncon.model.RawCodeType
+import com.eastonseidel.joyncon.model.RemapConfig
 
 /** Nintendo's USB-IF vendor ID and the Joy-Con product IDs, as reported by struct input_id over EVIOCGID. */
 object JoyConIds {
@@ -55,6 +56,31 @@ object DefaultMapping {
     private const val ABS_RX = 0x03
     private const val ABS_RY = 0x04
 
+    enum class FaceButtonLayout(val label: String) {
+        SWITCH("Switch"),
+        XBOX_360("Xbox 360"),
+    }
+
+    private fun faceButtons(layout: FaceButtonLayout): List<MappingEntry> {
+        val outputs = when (layout) {
+            FaceButtonLayout.SWITCH -> listOf(
+                LogicalOutput.BUTTON_B, LogicalOutput.BUTTON_A, LogicalOutput.BUTTON_X, LogicalOutput.BUTTON_Y,
+            )
+            FaceButtonLayout.XBOX_360 -> listOf(
+                LogicalOutput.BUTTON_A, LogicalOutput.BUTTON_B, LogicalOutput.BUTTON_Y, LogicalOutput.BUTTON_X,
+            )
+        }
+        return listOf(BTN_SOUTH, BTN_EAST, BTN_NORTH, BTN_WEST).zip(outputs) { code, output ->
+            key(JoyConRole.RIGHT, code, output)
+        }
+    }
+
+    fun matchesFaceButtonLayout(config: RemapConfig, layout: FaceButtonLayout): Boolean =
+        faceButtons(layout).all { config.outputFor(it.role, it.rawType, it.rawCode) == it.output }
+
+    fun withFaceButtonLayout(config: RemapConfig, layout: FaceButtonLayout): RemapConfig =
+        faceButtons(layout).fold(config) { current, entry -> current.with(entry) }
+
     val entries: List<MappingEntry> = buildList {
         // Left Joy-Con: D-pad, L/ZL, -, stick click, SL/SR, left analog stick.
         add(key(JoyConRole.LEFT, BTN_DPAD_UP, LogicalOutput.DPAD_UP))
@@ -72,10 +98,7 @@ object DefaultMapping {
         add(abs(JoyConRole.LEFT, ABS_Y, LogicalOutput.LEFT_STICK_Y))
 
         // Right Joy-Con: face buttons, R/ZR, +, Home, stick click, SL/SR, right analog stick.
-        add(key(JoyConRole.RIGHT, BTN_SOUTH, LogicalOutput.BUTTON_B))
-        add(key(JoyConRole.RIGHT, BTN_EAST, LogicalOutput.BUTTON_A))
-        add(key(JoyConRole.RIGHT, BTN_NORTH, LogicalOutput.BUTTON_X))
-        add(key(JoyConRole.RIGHT, BTN_WEST, LogicalOutput.BUTTON_Y))
+        addAll(faceButtons(FaceButtonLayout.SWITCH))
         add(key(JoyConRole.RIGHT, BTN_TR, LogicalOutput.BUMPER_R))
         add(key(JoyConRole.RIGHT, BTN_TR2, LogicalOutput.TRIGGER_ZR_AXIS))
         add(key(JoyConRole.RIGHT, BTN_START, LogicalOutput.BUTTON_PLUS))
