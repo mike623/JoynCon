@@ -22,6 +22,7 @@ class UInputBridgeService : IUInputBridge.Stub() {
     private var callback: IBridgeCallback? = null
     private var poller: ScheduledExecutorService? = null
     private var lastStatusJson: String = ""
+    private var lastKeySeq: Int = 0
 
     init {
         killStaleBridgeSiblings()
@@ -107,6 +108,17 @@ class UInputBridgeService : IUInputBridge.Stub() {
                 }
             }
             cb.onMergeStateChanged(root.optBoolean("uinputActive", false), root.optString("detail", ""))
+            root.optJSONObject("lastKey")?.let { keyObj ->
+                val seq = keyObj.optInt("seq", 0)
+                if (seq > lastKeySeq) {
+                    lastKeySeq = seq
+                    cb.onRawKeyPressed(
+                        keyObj.optString("role", "left"),
+                        keyObj.optInt("code", -1),
+                        keyObj.optString("name", ""),
+                    )
+                }
+            }
         }
     }
 

@@ -16,12 +16,19 @@ data class DeviceStatus(
     val rawCodesJson: String = "[]",
 )
 
+data class LastRawKey(
+    val role: String,
+    val code: Int,
+    val name: String,
+)
+
 data class BridgeStatus(
     val bound: Boolean = false,
     val uinputActive: Boolean = false,
     val left: DeviceStatus = DeviceStatus(),
     val right: DeviceStatus = DeviceStatus(),
     val lastError: String? = null,
+    val lastRawKey: LastRawKey? = null,
 )
 
 /**
@@ -42,7 +49,7 @@ object BridgeClient {
         .daemon(false)
         .processNameSuffix("bridge")
         .debuggable(false)
-        .version(2)
+        .version(3)
 
     private val callback = object : IBridgeCallback.Stub() {
         override fun onDeviceGrabbed(role: String, deviceName: String, rawCodesJson: String) {
@@ -59,6 +66,12 @@ object BridgeClient {
 
         override fun onError(message: String?) {
             _status.value = _status.value.copy(lastError = message)
+        }
+
+        override fun onRawKeyPressed(role: String, code: Int, name: String) {
+            if (code >= 0) {
+                _status.value = _status.value.copy(lastRawKey = LastRawKey(role, code, name))
+            }
         }
     }
 

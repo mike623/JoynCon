@@ -33,9 +33,9 @@ enum class LogicalOutput(val label: String) {
      */
     TRIGGER_ZL_AXIS("ZL (as analog trigger axis)"),
     TRIGGER_ZR_AXIS("ZR (as analog trigger axis)"),
-    BUTTON_MINUS("-"),
-    BUTTON_PLUS("+"),
-    BUTTON_HOME("Home"),
+    BUTTON_MINUS("- / Back"),
+    BUTTON_PLUS("+ / Start"),
+    BUTTON_HOME("Home / Guide"),
     BUTTON_CAPTURE("Capture"),
     STICK_L_CLICK("L3"),
     STICK_R_CLICK("R3"),

@@ -97,6 +97,10 @@ std::mutex g_mapping_mutex;
 
 std::atomic<bool> g_dpad_up{false}, g_dpad_down{false}, g_dpad_left{false}, g_dpad_right{false};
 
+std::atomic<int> g_last_key_role{-1};
+std::atomic<int> g_last_key_code{-1};
+std::atomic<int> g_last_key_seq{0};
+
 std::atomic<bool> g_supervisor_running{false};
 std::thread g_supervisor_thread;
 
@@ -403,6 +407,9 @@ void emit_key_output(const OutputSpec &spec, bool pressed) {
 
 void handle_key(int role, int code, int value, std::map<int, OutputSpec> &pressedKeys) {
     if (value == 1) {
+        g_last_key_role = role;
+        g_last_key_code = code;
+        g_last_key_seq.fetch_add(1);
         OutputSpec spec;
         if (output_spec_for(find_output_for(role, 0, code), spec) &&
                 pressedKeys.try_emplace(code, spec).second) {
@@ -537,12 +544,16 @@ bool create_uinput_device() {
         ioctl(fd, UI_SET_ABSBIT, code);
     }
 
+    // Present as a standard wired Xbox 360 controller so Android loads Vendor_045e_Product_028e.kl
+    // (mapping ABS_Z/ABS_RZ to LTRIGGER/RTRIGGER, ABS_RX/ABS_RY to right stick Z/RZ, and
+    // BTN_SELECT/BTN_START to BUTTON_SELECT/BUTTON_START) and Chromium's Web Gamepad API
+    // (e.g. hardwaretester.com/gamepad) recognizes it with standard mapping.
     struct uinput_setup usetup{};
-    usetup.id.bustype = BUS_VIRTUAL;
-    usetup.id.vendor = 0x0ee2;
-    usetup.id.product = 0x0001;
-    usetup.id.version = 1;
-    strncpy(usetup.name, "JoynCon Virtual Gamepad", sizeof(usetup.name) - 1);
+    usetup.id.bustype = BUS_USB;
+    usetup.id.vendor = 0x045e;
+    usetup.id.product = 0x028e;
+    usetup.id.version = 0x0110;
+    strncpy(usetup.name, "Microsoft X-Box 360 pad", sizeof(usetup.name) - 1);
     if (ioctl(fd, UI_DEV_SETUP, &usetup) < 0) {
         std::lock_guard<std::mutex> lock(g_state_mutex);
         g_last_error = std::string("UI_DEV_SETUP failed: ") + strerror(errno);
@@ -751,6 +762,15 @@ Java_com_eastonseidel_joyncon_shizuku_UInputBridgeService_nativeGetStatusJson(JN
             << ",\"rawCodes\":" << (g_right.rawCodesJson.empty() ? "[]" : g_right.rawCodesJson) << "},";
         out << "\"uinputActive\":" << (g_uinput_active.load() ? "true" : "false") << ",";
         out << "\"detail\":\"" << json_escape(g_last_error) << "\"";
+        int seq = g_last_key_seq.load();
+        int lastRole = g_last_key_role.load();
+        int lastCode = g_last_key_code.load();
+        if (seq > 0 && lastRole >= 0 && lastCode >= 0) {
+            out << ",\"lastKey\":{\"role\":\"" << (lastRole == ROLE_LEFT ? "left" : "right")
+                << "\",\"code\":" << lastCode
+                << ",\"name\":\"" << json_escape(key_name(lastCode))
+                << "\",\"seq\":" << seq << "}";
+        }
     }
     out << "}";
     return env->NewStringUTF(out.str().c_str());

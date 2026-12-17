@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -45,6 +46,7 @@ fun RemapScreen() {
     val repo = remember { RemapRepository(context.applicationContext) }
     val scope = rememberCoroutineScope()
     val config by repo.configFlow.collectAsState(initial = RemapConfig())
+    val bridgeStatus by BridgeClient.status.collectAsState()
 
     var detected by remember { mutableStateOf<List<DetectedCode>>(emptyList()) }
 
@@ -78,6 +80,33 @@ fun RemapScreen() {
             OutlinedButton(onClick = {
                 scope.launch { repo.resetToDefault() }
             }) { Text("Reset to default") }
+        }
+
+        bridgeStatus.lastRawKey?.let { lastKey ->
+            val role = if (lastKey.role == "right") JoyConRole.RIGHT else JoyConRole.LEFT
+            val currentOut = config.outputFor(role, RawCodeType.KEY, lastKey.code)
+            var assignExpanded by remember(lastKey) { mutableStateOf(false) }
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Row(modifier = Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Last pressed: $role · ${lastKey.name} (${lastKey.code})", style = MaterialTheme.typography.titleSmall)
+                        Text("Mapped to: ${currentOut.label}", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Column {
+                        Button(onClick = { assignExpanded = true }) { Text("Assign") }
+                        DropdownMenu(expanded = assignExpanded, onDismissRequest = { assignExpanded = false }) {
+                            LogicalOutput.values().forEach { output ->
+                                DropdownMenuItem(text = { Text(output.label) }, onClick = {
+                                    assignExpanded = false
+                                    scope.launch {
+                                        repo.update { it.with(MappingEntry(role, RawCodeType.KEY, lastKey.code, output)) }
+                                    }
+                                })
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         HorizontalDivider()

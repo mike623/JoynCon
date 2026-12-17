@@ -75,11 +75,17 @@ object DefaultMapping {
         }
     }
 
+    private fun profileEntries(layout: FaceButtonLayout): List<MappingEntry> =
+        faceButtons(layout) + listOf(
+            key(JoyConRole.LEFT, BTN_SELECT, LogicalOutput.BUTTON_MINUS),
+            key(JoyConRole.RIGHT, BTN_START, LogicalOutput.BUTTON_PLUS),
+        )
+
     fun matchesFaceButtonLayout(config: RemapConfig, layout: FaceButtonLayout): Boolean =
         faceButtons(layout).all { config.outputFor(it.role, it.rawType, it.rawCode) == it.output }
 
     fun withFaceButtonLayout(config: RemapConfig, layout: FaceButtonLayout): RemapConfig =
-        faceButtons(layout).fold(config) { current, entry -> current.with(entry) }
+        profileEntries(layout).fold(config) { current, entry -> current.with(entry) }
 
     val entries: List<MappingEntry> = buildList {
         // Left Joy-Con: D-pad, L/ZL, -, stick click, SL/SR, left analog stick.
